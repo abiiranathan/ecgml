@@ -1,0 +1,6 @@
+build/
+build-*/
+.cache/
+data/mitbih_train.csv
+data/mitbih_test.csv
+ecg_model.bin
