@@ -29,8 +29,8 @@ const char* class_name(std::uint8_t label);
 
 /** @brief Whether CSV input must contain labels or may omit them. */
 enum class LabelPolicy {
-    Required,       ///< Every row must have feature_count + 1 fields.
-    Optional        ///< First data row determines labeled (N+1) vs unlabeled (N) layout.
+    Required,  ///< Every row must have feature_count + 1 fields.
+    Optional   ///< First data row determines labeled (N+1) vs unlabeled (N) layout.
 };
 
 /**
@@ -41,7 +41,7 @@ struct Dataset {
     std::size_t feature_count = kFeatureCount;
     std::size_t rows = 0;
     bool has_labels = false;
-    std::vector<float> features;    ///< row-major [rows x feature_count]
+    std::vector<float> features;       ///< row-major [rows x feature_count]
     std::vector<std::uint8_t> labels;  ///< [rows] when has_labels is true
 };
 
@@ -85,8 +85,48 @@ struct StratifiedSplit {
  * @return Stratified index split.
  * @throws std::runtime_error on invalid labels/fraction.
  */
-StratifiedSplit stratified_split(const std::vector<std::uint8_t>& labels, double validation_fraction,
-                                 std::uint64_t seed, std::size_t class_count = kClassCount);
+StratifiedSplit stratified_split(const std::vector<std::uint8_t>& labels,
+                                 double validation_fraction, std::uint64_t seed,
+                                 std::size_t class_count = kClassCount);
+
+/**
+ * @brief Loads one group/record identifier per row from a sidecar text file.
+ *
+ * The file must be plain text (or one-column CSV) with exactly one non-empty
+ * identifier per line, in the same row order as the dataset CSV. Identifiers
+ * are whitespace-trimmed. Use this to map MIT-BIH beats to their original
+ * patient/record IDs; the Kaggle CSV files themselves do not contain them.
+ *
+ * @param path           Sidecar group-ID file.
+ * @param expected_rows  Number of dataset rows the file must match.
+ * @return Group identifier per dataset row.
+ * @throws std::runtime_error on I/O, blank lines, or row count mismatch.
+ */
+std::vector<std::string> load_group_ids(const std::string& path, std::size_t expected_rows);
+
+/**
+ * @brief Deterministic group-aware split that keeps each group intact.
+ *
+ * Uses a seeded shuffled, size-ordered greedy assignment of whole groups to
+ * validation while balancing per-class counts against class_total *
+ * validation_fraction. No group appears in both splits. With at least two
+ * groups both splits are non-empty; the validation fraction is approximate
+ * because whole groups cannot be divided. If there is only one group, all rows
+ * go to training and validation is empty.
+ *
+ * @param labels             Per-sample labels in [0, class_count).
+ * @param groups             Per-sample group identifier aligned with labels.
+ * @param validation_fraction Target validation fraction in (0, 1).
+ * @param seed               Deterministic RNG seed.
+ * @param class_count        Number of classes.
+ * @return Group-disjoint stratified index split.
+ * @throws std::runtime_error on invalid labels/fraction, empty group IDs, or
+ *         size mismatch.
+ */
+StratifiedSplit grouped_stratified_split(const std::vector<std::uint8_t>& labels,
+                                         const std::vector<std::string>& groups,
+                                         double validation_fraction, std::uint64_t seed,
+                                         std::size_t class_count = kClassCount);
 
 /**
  * @struct SubsetMatrices

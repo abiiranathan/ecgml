@@ -41,44 +41,42 @@ void report_failure(const char* file, int line, const std::string& message) {
     ++g_failures;
 }
 
-#define CHECK(cond)                                                       \
-    do {                                                                  \
-        ++g_checks;                                                       \
-        if (!(cond)) report_failure(__FILE__, __LINE__, #cond);           \
+#define CHECK(cond)                                             \
+    do {                                                        \
+        ++g_checks;                                             \
+        if (!(cond)) report_failure(__FILE__, __LINE__, #cond); \
     } while (0)
 
-#define CHECK_NEAR(actual, expected, tol)                                 \
-    do {                                                                  \
-        ++g_checks;                                                       \
-        const double a_ = static_cast<double>(actual);                    \
-        const double e_ = static_cast<double>(expected);                  \
-        if (!(std::fabs(a_ - e_) <= (tol))) {                             \
-            std::ostringstream oss_;                                      \
-            oss_ << #actual << " = " << a_ << ", expected " << e_         \
-                 << " (tol " << (tol) << ")";                             \
-            report_failure(__FILE__, __LINE__, oss_.str());               \
-        }                                                                 \
+#define CHECK_NEAR(actual, expected, tol)                                                      \
+    do {                                                                                       \
+        ++g_checks;                                                                            \
+        const double a_ = static_cast<double>(actual);                                         \
+        const double e_ = static_cast<double>(expected);                                       \
+        if (!(std::fabs(a_ - e_) <= (tol))) {                                                  \
+            std::ostringstream oss_;                                                           \
+            oss_ << #actual << " = " << a_ << ", expected " << e_ << " (tol " << (tol) << ")"; \
+            report_failure(__FILE__, __LINE__, oss_.str());                                    \
+        }                                                                                      \
     } while (0)
 
-#define EXPECT_THROW(stmt, needle)                                        \
-    do {                                                                  \
-        ++g_checks;                                                       \
-        bool thrown_ = false;                                             \
-        std::string message_;                                             \
-        try {                                                             \
-            stmt;                                                         \
-        } catch (const std::exception& e_) {                              \
-            thrown_ = true;                                               \
-            message_ = e_.what();                                         \
-        }                                                                 \
-        if (!thrown_) {                                                   \
-            report_failure(__FILE__, __LINE__,                            \
-                           std::string("expected exception for: ") + #stmt); \
-        } else if (message_.find(needle) == std::string::npos) {          \
-            report_failure(__FILE__, __LINE__,                            \
-                           "exception message '" + message_ + "' missing '" + \
-                               std::string(needle) + "'");                \
-        }                                                                 \
+#define EXPECT_THROW(stmt, needle)                                                               \
+    do {                                                                                         \
+        ++g_checks;                                                                              \
+        bool thrown_ = false;                                                                    \
+        std::string message_;                                                                    \
+        try {                                                                                    \
+            stmt;                                                                                \
+        } catch (const std::exception& e_) {                                                     \
+            thrown_ = true;                                                                      \
+            message_ = e_.what();                                                                \
+        }                                                                                        \
+        if (!thrown_) {                                                                          \
+            report_failure(__FILE__, __LINE__, std::string("expected exception for: ") + #stmt); \
+        } else if (message_.find(needle) == std::string::npos) {                                 \
+            report_failure(                                                                      \
+                __FILE__, __LINE__,                                                              \
+                "exception message '" + message_ + "' missing '" + std::string(needle) + "'");   \
+        }                                                                                        \
     } while (0)
 
 std::filesystem::path test_temp_path(const std::string& stem, const std::string& ext) {
@@ -124,7 +122,8 @@ std::vector<std::uint8_t> read_bytes(const std::filesystem::path& path) {
 void write_bytes(const std::filesystem::path& path, const std::vector<std::uint8_t>& data) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     if (!out) throw std::runtime_error("write_bytes: cannot open " + path.string());
-    out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    out.write(reinterpret_cast<const char*>(data.data()),
+              static_cast<std::streamsize>(data.size()));
     if (!out) throw std::runtime_error("write_bytes: failed writing " + path.string());
 }
 
@@ -156,10 +155,9 @@ std::string make_row4(float a, float b, float c, float d, float label) {
 void test_csv_parsing() {
     {
         TempFile file("valid_labels");
-        write_text(file.path,
-                   make_row4(0.1f, 0.2f, 0.3f, 0.4f, 0.0f) +
-                       make_row4(1.0f, 2.0f, 3.0f, 4.0f, 4.0f) +
-                       make_row4(-1.0f, -2.0f, -3.0f, -4.0f, 2.0f));
+        write_text(file.path, make_row4(0.1f, 0.2f, 0.3f, 0.4f, 0.0f) +
+                                  make_row4(1.0f, 2.0f, 3.0f, 4.0f, 4.0f) +
+                                  make_row4(-1.0f, -2.0f, -3.0f, -4.0f, 2.0f));
         ecg::Dataset data =
             ecg::load_dataset_csv(file.path.string(), 4, ecg::LabelPolicy::Required);
         CHECK(data.rows == 3);
@@ -249,9 +247,9 @@ void test_csv_parsing() {
                      "no data rows");
     }
     {
-        EXPECT_THROW(ecg::load_dataset_csv("/nonexistent/ecgml_missing.csv", 4,
-                                           ecg::LabelPolicy::Required),
-                     "cannot open");
+        EXPECT_THROW(
+            ecg::load_dataset_csv("/nonexistent/ecgml_missing.csv", 4, ecg::LabelPolicy::Required),
+            "cannot open");
     }
 }
 
@@ -338,10 +336,7 @@ void test_wrapper_and_scaler() {
 
     // Scaler with a constant/zero-variance column.
     std::vector<float> x_values = {
-        1, 5, 10,
-        2, 5, 20,
-        3, 5, 30,
-        4, 5, 40,
+        1, 5, 10, 2, 5, 20, 3, 5, 30, 4, 5, 40,
     };
     solidc::Matrix x = solidc::Matrix::from_vector(4, 3, x_values);
     solidc::Scaler scaler;
@@ -372,13 +367,19 @@ void test_metrics() {
     known.counts[1][1] = 5;
     const ecg::ClassificationMetrics m = ecg::metrics_from_confusion(known);
     CHECK_NEAR(m.accuracy, 13.0 / 17.0, 1e-9);
+    CHECK(m.support[0] == 10 && m.support[1] == 7 && m.support[2] == 0);
     CHECK_NEAR(m.precision[0], 8.0 / 10.0, 1e-9);
     CHECK_NEAR(m.recall[0], 8.0 / 10.0, 1e-9);
+    CHECK_NEAR(m.specificity[0], 5.0 / 7.0, 1e-9);
+    CHECK_NEAR(m.npv[0], 5.0 / 7.0, 1e-9);
     CHECK_NEAR(m.f1[0], 0.8, 1e-9);
     CHECK_NEAR(m.precision[1], 5.0 / 7.0, 1e-9);
     CHECK_NEAR(m.recall[1], 5.0 / 7.0, 1e-9);
+    CHECK_NEAR(m.specificity[1], 8.0 / 10.0, 1e-9);
+    CHECK_NEAR(m.npv[1], 8.0 / 10.0, 1e-9);
     CHECK_NEAR(m.f1[1], 5.0 / 7.0, 1e-9);
     CHECK_NEAR(m.macro_f1, (0.8 + 5.0 / 7.0) / 5.0, 1e-9);
+    CHECK_NEAR(m.macro_specificity, (5.0 / 7.0 + 0.8 + 1.0 + 1.0 + 1.0) / 5.0, 1e-9);
     CHECK(m.precision[2] == 0.0 && m.recall[2] == 0.0 && m.f1[2] == 0.0);
 
     const std::vector<std::uint8_t> truth = {0, 0, 1, 1, 2};
@@ -388,8 +389,7 @@ void test_metrics() {
     CHECK(m2.confusion.counts[0][0] == 1 && m2.confusion.counts[0][1] == 1);
     CHECK(m2.confusion.counts[1][1] == 2 && m2.confusion.counts[2][2] == 1);
 
-    std::vector<float> probs = {0.8f, 0.1f, 0.05f, 0.03f, 0.02f,
-                                0.1f, 0.7f, 0.1f, 0.05f, 0.05f};
+    std::vector<float> probs = {0.8f, 0.1f, 0.05f, 0.03f, 0.02f, 0.1f, 0.7f, 0.1f, 0.05f, 0.05f};
     solidc::Matrix prob_mat = solidc::Matrix::from_vector(2, 5, probs);
     const std::vector<std::uint8_t> predicted = ecg::predict_labels(prob_mat);
     CHECK(predicted[0] == 0 && predicted[1] == 1);
@@ -398,6 +398,156 @@ void test_metrics() {
     CHECK_NEAR(m3.accuracy, 0.5, 1e-9);
     EXPECT_THROW(ecg::compute_metrics(truth, {0, 1}), "size mismatch");
     EXPECT_THROW(cm.add(5, 0), "label out of range");
+}
+
+void test_extended_metrics() {
+    // Four samples with non-perfect class-0 separation and perfect class-1
+    // separation; classes 2..4 have no support.
+    const std::vector<float> probs = {
+        0.7f, 0.3f, 0.0f, 0.0f, 0.0f, 0.4f, 0.6f, 0.0f, 0.0f, 0.0f,
+        0.6f, 0.4f, 0.0f, 0.0f, 0.0f, 0.2f, 0.8f, 0.0f, 0.0f, 0.0f,
+    };
+    solidc::Matrix prob_mat = solidc::Matrix::from_vector(4, 5, probs);
+    const std::vector<std::uint8_t> truth = {0, 0, 1, 1};
+    const ecg::ProbabilityMetrics pm = ecg::evaluate_probability_metrics(prob_mat, truth, 2);
+    CHECK_NEAR(pm.auroc[0], 0.75, 1e-9);
+    CHECK_NEAR(pm.auprc[0], 5.0 / 6.0, 1e-9);
+    CHECK_NEAR(pm.auroc[1], 0.75, 1e-9);
+    CHECK_NEAR(pm.auprc[1], 5.0 / 6.0, 1e-9);
+    CHECK(pm.auroc[2] == 0.0 && pm.auprc[2] == 0.0);
+    CHECK_NEAR(pm.macro_auroc, 0.75, 1e-9);
+    CHECK_NEAR(pm.macro_auprc, 5.0 / 6.0, 1e-9);
+    const double expected_log_loss =
+        -(std::log(0.7) + std::log(0.4) + std::log(0.4) + std::log(0.8)) / 4.0;
+    CHECK_NEAR(pm.log_loss, expected_log_loss, 1e-6);
+    CHECK_NEAR(pm.brier, 0.425, 1e-6);
+    CHECK_NEAR(pm.ece, 0.175, 1e-6);
+    CHECK(pm.reliability.size() == 2);
+    CHECK(pm.reliability[0].count == 0);
+    CHECK(pm.reliability[1].count == 4);
+    CHECK_NEAR(pm.reliability[1].avg_confidence, 0.675, 1e-6);
+    CHECK_NEAR(pm.reliability[1].accuracy, 0.5, 1e-9);
+
+    const std::array<double, ecg::kClassCount> thresholds =
+        ecg::select_class_thresholds(prob_mat, truth);
+    CHECK_NEAR(thresholds[0], 0.4, 1e-6);
+    CHECK_NEAR(thresholds[1], 0.4, 1e-6);
+    CHECK_NEAR(thresholds[2], 0.5, 1e-9);
+    const std::array<ecg::OperatingPoint, ecg::kClassCount> points =
+        ecg::evaluate_class_thresholds(prob_mat, truth, thresholds);
+    CHECK_NEAR(points[0].precision, 2.0 / 3.0, 1e-6);
+    CHECK_NEAR(points[0].recall, 1.0, 1e-9);
+    CHECK_NEAR(points[0].specificity, 0.5, 1e-9);
+    CHECK_NEAR(points[0].npv, 1.0, 1e-9);
+    CHECK_NEAR(points[0].f1, 0.8, 1e-6);
+    CHECK_NEAR(points[1].precision, 2.0 / 3.0, 1e-6);
+    CHECK_NEAR(points[1].recall, 1.0, 1e-9);
+    CHECK_NEAR(points[1].specificity, 0.5, 1e-9);
+    CHECK_NEAR(points[1].f1, 0.8, 1e-6);
+    CHECK(points[2].precision == 0.0 && points[2].recall == 0.0 && points[2].f1 == 0.0);
+    CHECK_NEAR(points[2].specificity, 1.0, 1e-9);
+    CHECK_NEAR(points[2].npv, 1.0, 1e-9);
+
+    // Bootstrap: all-correct has degenerate [1, 1] intervals, and repeated
+    // calls with the same seed are deterministic.
+    std::vector<std::uint8_t> all_truth;
+    for (int repeat = 0; repeat < 20; ++repeat) {
+        for (std::uint8_t c = 0; c < 5; ++c) all_truth.push_back(c);
+    }
+    const ecg::BootstrapMetrics perfect = ecg::bootstrap_metrics(all_truth, all_truth, 50, 7);
+    CHECK(perfect.iterations == 50);
+    CHECK_NEAR(perfect.accuracy.lower, 1.0, 1e-12);
+    CHECK_NEAR(perfect.accuracy.upper, 1.0, 1e-12);
+    CHECK_NEAR(perfect.macro_f1.lower, 1.0, 1e-12);
+    CHECK_NEAR(perfect.macro_f1.upper, 1.0, 1e-12);
+    CHECK_NEAR(perfect.recall[3].lower, 1.0, 1e-12);
+    const std::vector<std::uint8_t> mixed_truth = {0, 0, 1, 1, 2, 2, 3, 3, 4, 4};
+    const std::vector<std::uint8_t> mixed_pred = {0, 1, 1, 1, 2, 0, 3, 3, 4, 2};
+    const ecg::BootstrapMetrics b1 = ecg::bootstrap_metrics(mixed_truth, mixed_pred, 200, 99);
+    const ecg::BootstrapMetrics b2 = ecg::bootstrap_metrics(mixed_truth, mixed_pred, 200, 99);
+    CHECK(b1.accuracy.lower == b2.accuracy.lower && b1.accuracy.upper == b2.accuracy.upper);
+    CHECK(b1.macro_f1.lower == b2.macro_f1.lower && b1.macro_f1.upper == b2.macro_f1.upper);
+    CHECK(b1.accuracy.lower >= 0.0 && b1.accuracy.lower <= b1.accuracy.upper);
+    CHECK(b1.accuracy.upper <= 1.0);
+    const ecg::BootstrapMetrics disabled = ecg::bootstrap_metrics(mixed_truth, mixed_pred, 0, 99);
+    CHECK(disabled.iterations == 0);
+    CHECK(disabled.accuracy.lower == 0.0 && disabled.accuracy.upper == 0.0);
+
+    const std::vector<float> bad_probs = {1.2f, 0.0f, 0.0f, 0.0f, 0.0f};
+    solidc::Matrix bad_mat = solidc::Matrix::from_vector(1, 5, bad_probs);
+    EXPECT_THROW(ecg::evaluate_probability_metrics(bad_mat, {0}), "out of range");
+    EXPECT_THROW(ecg::evaluate_probability_metrics(prob_mat, truth, 0), "calibration_bins");
+    EXPECT_THROW(ecg::bootstrap_metrics(mixed_truth, {0, 1}, 10, 1), "size mismatch");
+    EXPECT_THROW(ecg::bootstrap_metrics(mixed_truth, mixed_pred, 10, 1, 1.0), "confidence_level");
+}
+
+void test_group_split() {
+    {
+        TempFile file("groups", ".txt");
+        write_text(file.path, "100\n101\n102\n");
+        const std::vector<std::string> ids = ecg::load_group_ids(file.path.string(), 3);
+        CHECK(ids.size() == 3 && ids[0] == "100" && ids[2] == "102");
+        EXPECT_THROW(ecg::load_group_ids(file.path.string(), 2), "expected 2 group ids");
+    }
+    {
+        TempFile file("groups_blank", ".txt");
+        write_text(file.path, "100\n\n102\n");
+        EXPECT_THROW(ecg::load_group_ids(file.path.string(), 3), "line 2");
+    }
+
+    std::vector<std::uint8_t> labels;
+    std::vector<std::string> groups;
+    for (std::size_t g = 0; g < 10; ++g) {
+        for (std::size_t k = 0; k < 6; ++k) {
+            labels.push_back(static_cast<std::uint8_t>((g + k) % 5));
+            groups.push_back("record_" + std::to_string(g));
+        }
+    }
+    const ecg::StratifiedSplit a = ecg::grouped_stratified_split(labels, groups, 0.20, 123);
+    const ecg::StratifiedSplit b = ecg::grouped_stratified_split(labels, groups, 0.20, 123);
+    CHECK(a.train_indices == b.train_indices);
+    CHECK(a.validation_indices == b.validation_indices);
+    CHECK(!a.train_indices.empty() && !a.validation_indices.empty());
+    CHECK(a.train_indices.size() + a.validation_indices.size() == labels.size());
+    std::vector<bool> seen(labels.size(), false);
+    for (std::size_t index : a.train_indices) {
+        CHECK(index < labels.size() && !seen[index]);
+        seen[index] = true;
+    }
+    for (std::size_t index : a.validation_indices) {
+        CHECK(index < labels.size() && !seen[index]);
+        seen[index] = true;
+    }
+    std::vector<bool> train_seen(labels.size(), false);
+    std::vector<bool> val_seen(labels.size(), false);
+    for (std::size_t index : a.train_indices) train_seen[index] = true;
+    for (std::size_t index : a.validation_indices) val_seen[index] = true;
+    for (std::size_t g = 0; g < 10; ++g) {
+        bool in_train = false;
+        bool in_val = false;
+        for (std::size_t k = 0; k < 6; ++k) {
+            const std::size_t row = g * 6 + k;
+            in_train = in_train || train_seen[row];
+            in_val = in_val || val_seen[row];
+        }
+        CHECK(in_train != in_val);
+    }
+
+    const std::vector<std::uint8_t> two_labels = {0, 0, 1, 1};
+    const std::vector<std::string> two_groups = {"a", "a", "b", "b"};
+    const ecg::StratifiedSplit two = ecg::grouped_stratified_split(two_labels, two_groups, 0.5, 5);
+    CHECK(two.train_indices.size() == 2 && two.validation_indices.size() == 2);
+
+    const std::vector<std::uint8_t> one_labels = {0, 1};
+    const std::vector<std::string> one_group = {"only", "only"};
+    const ecg::StratifiedSplit one = ecg::grouped_stratified_split(one_labels, one_group, 0.5, 5);
+    CHECK(one.train_indices.size() == 2 && one.validation_indices.empty());
+
+    EXPECT_THROW(ecg::grouped_stratified_split(labels, {"a"}, 0.2, 1), "size mismatch");
+    EXPECT_THROW(ecg::grouped_stratified_split(two_labels, {"a", "", "b", "b"}, 0.5, 1),
+                 "empty group id");
+    EXPECT_THROW(ecg::grouped_stratified_split({0, 8}, {"a", "b"}, 0.5, 1), "invalid label");
+    EXPECT_THROW(ecg::grouped_stratified_split(labels, groups, 0.0, 1), "validation_fraction");
 }
 
 void test_model_io() {
@@ -488,18 +638,11 @@ void test_model_io() {
 void test_gradient_check() {
     ecg::MLP model({4, 5, 3}, 2024, true);
     std::vector<float> x_values = {
-        0.2f, -0.4f, 0.7f, 0.1f,
-        -0.3f, 0.5f, 0.2f, -0.6f,
-        0.8f, 0.1f, -0.2f, 0.4f,
-        -0.7f, -0.1f, 0.3f, 0.5f,
-        0.0f, 0.6f, -0.5f, 0.2f,
+        0.2f,  -0.4f, 0.7f,  0.1f,  -0.3f, 0.5f, 0.2f, -0.6f, 0.8f,  0.1f,
+        -0.2f, 0.4f,  -0.7f, -0.1f, 0.3f,  0.5f, 0.0f, 0.6f,  -0.5f, 0.2f,
     };
     std::vector<float> y_values = {
-        1, 0, 0,
-        0, 1, 0,
-        0, 0, 1,
-        1, 0, 0,
-        0, 1, 0,
+        1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0,
     };
     solidc::Matrix x = solidc::Matrix::from_vector(5, 4, x_values);
     solidc::Matrix y = solidc::Matrix::from_vector(5, 3, y_values);
@@ -520,32 +663,30 @@ void test_gradient_check() {
                 for (std::size_t j = 0; j < w.cols(); ++j) {
                     const float original = w.at(i, j);
                     w.set(i, j, original + h);
-                    const float plus = ecg::cross_entropy_loss(
-                        model.forward(x).logits, y, weighting, class_weights);
+                    const float plus = ecg::cross_entropy_loss(model.forward(x).logits, y,
+                                                               weighting, class_weights);
                     w.set(i, j, original - h);
-                    const float minus = ecg::cross_entropy_loss(
-                        model.forward(x).logits, y, weighting, class_weights);
+                    const float minus = ecg::cross_entropy_loss(model.forward(x).logits, y,
+                                                                weighting, class_weights);
                     w.set(i, j, original);
                     const float numeric = (plus - minus) / (2.0f * h);
                     const float analytic_value = grads[l].weight.at(i, j);
-                    CHECK_NEAR(analytic_value, numeric,
-                               5e-3f * std::max(1.0f, std::fabs(numeric)));
+                    CHECK_NEAR(analytic_value, numeric, 5e-3f * std::max(1.0f, std::fabs(numeric)));
                 }
             }
             solidc::Matrix& b = model.bias(l);
             for (std::size_t j = 0; j < b.cols(); ++j) {
                 const float original = b.at(0, j);
                 b.set(0, j, original + h);
-                const float plus = ecg::cross_entropy_loss(
-                    model.forward(x).logits, y, weighting, class_weights);
+                const float plus =
+                    ecg::cross_entropy_loss(model.forward(x).logits, y, weighting, class_weights);
                 b.set(0, j, original - h);
-                const float minus = ecg::cross_entropy_loss(
-                    model.forward(x).logits, y, weighting, class_weights);
+                const float minus =
+                    ecg::cross_entropy_loss(model.forward(x).logits, y, weighting, class_weights);
                 b.set(0, j, original);
                 const float numeric = (plus - minus) / (2.0f * h);
                 const float analytic_value = grads[l].bias.at(0, j);
-                CHECK_NEAR(analytic_value, numeric,
-                           5e-3f * std::max(1.0f, std::fabs(numeric)));
+                CHECK_NEAR(analytic_value, numeric, 5e-3f * std::max(1.0f, std::fabs(numeric)));
             }
         }
     }
@@ -584,9 +725,8 @@ void test_overfit() {
     config.patience = 30;
     config.min_delta = 0.0;
     config.seed = 99;
-    ecg::TrainingResult run = ecg::train_model(std::move(model), ecg::LossWeighting::Unweighted,
-                                               {}, train_x, train_y, val_x, val_y, labels,
-                                               config);
+    ecg::TrainingResult run = ecg::train_model(std::move(model), ecg::LossWeighting::Unweighted, {},
+                                               train_x, train_y, val_x, val_y, labels, config);
     // val_x/val_y are an untouched copy of the small balanced batch.
     const ecg::ClassificationMetrics metrics =
         ecg::evaluate_probabilities(run.model.predict_probs(val_x), labels);
@@ -602,6 +742,8 @@ int main() {
         test_split();
         test_wrapper_and_scaler();
         test_metrics();
+        test_extended_metrics();
+        test_group_split();
         test_model_io();
         test_gradient_check();
         test_overfit();

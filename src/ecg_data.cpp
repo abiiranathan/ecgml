@@ -9,8 +9,11 @@
 #include <cstdlib>
 #include <fstream>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ecg {
@@ -33,8 +36,8 @@ std::vector<std::string> split_csv_line(const std::string& line) {
     std::size_t start = 0;
     while (true) {
         const std::size_t comma = line.find(',', start);
-        std::string field = (comma == std::string::npos) ? line.substr(start)
-                                                         : line.substr(start, comma - start);
+        std::string field =
+            (comma == std::string::npos) ? line.substr(start) : line.substr(start, comma - start);
         if (!field.empty() && field.back() == '\r') field.pop_back();
         fields.push_back(trim(field));
         if (comma == std::string::npos) break;
@@ -44,19 +47,23 @@ std::vector<std::string> split_csv_line(const std::string& line) {
 }
 
 float parse_finite_float(const std::string& field, std::size_t line_number, const char* what) {
-    if (field.empty()) throw std::runtime_error(line_error(line_number, std::string("empty ") + what));
+    if (field.empty())
+        throw std::runtime_error(line_error(line_number, std::string("empty ") + what));
     char* end = nullptr;
     const float value = std::strtof(field.c_str(), &end);
     if (end == field.c_str() || *end != '\0') {
-        throw std::runtime_error(line_error(line_number, std::string("invalid ") + what + " '" + field + "'"));
+        throw std::runtime_error(
+            line_error(line_number, std::string("invalid ") + what + " '" + field + "'"));
     }
     if (!std::isfinite(value)) {
-        throw std::runtime_error(line_error(line_number, std::string("non-finite ") + what + " '" + field + "'"));
+        throw std::runtime_error(
+            line_error(line_number, std::string("non-finite ") + what + " '" + field + "'"));
     }
     return value;
 }
 
-std::uint8_t parse_label(const std::string& field, std::size_t line_number, std::size_t class_count) {
+std::uint8_t parse_label(const std::string& field, std::size_t line_number,
+                         std::size_t class_count) {
     const float value = parse_finite_float(field, line_number, "label");
     const float rounded = std::round(value);
     if (std::fabs(value - rounded) > 1e-6f) {
@@ -70,7 +77,8 @@ std::uint8_t parse_label(const std::string& field, std::size_t line_number, std:
 
 void shuffle_indices(std::vector<std::size_t>& indices, FMatRng& rng) {
     for (std::size_t i = indices.size(); i > 1; --i) {
-        const std::size_t j = static_cast<std::size_t>(fmat_rng_uniform(&rng) * static_cast<float>(i));
+        const std::size_t j =
+            static_cast<std::size_t>(fmat_rng_uniform(&rng) * static_cast<float>(i));
         std::swap(indices[i - 1], indices[j]);
     }
 }
@@ -82,7 +90,8 @@ const char* class_name(std::uint8_t label) {
 }
 
 Dataset load_dataset_csv(const std::string& path, std::size_t feature_count, LabelPolicy policy) {
-    if (feature_count == 0) throw std::invalid_argument("load_dataset_csv: feature_count must be positive");
+    if (feature_count == 0)
+        throw std::invalid_argument("load_dataset_csv: feature_count must be positive");
     std::ifstream in(path);
     if (!in) throw std::runtime_error("cannot open CSV file: " + path);
 
@@ -103,10 +112,10 @@ Dataset load_dataset_csv(const std::string& path, std::size_t feature_count, Lab
         if (!layout_known) {
             if (policy == LabelPolicy::Required) {
                 if (fields.size() != feature_count + 1) {
-                    throw std::runtime_error(line_error(
-                        line_number, "expected " + std::to_string(feature_count + 1) +
-                                         " fields (features + label), got " +
-                                         std::to_string(fields.size())));
+                    throw std::runtime_error(
+                        line_error(line_number, "expected " + std::to_string(feature_count + 1) +
+                                                    " fields (features + label), got " +
+                                                    std::to_string(fields.size())));
                 }
                 has_labels = true;
             } else {
@@ -125,10 +134,9 @@ Dataset load_dataset_csv(const std::string& path, std::size_t feature_count, Lab
         } else {
             const std::size_t expected = feature_count + (has_labels ? 1 : 0);
             if (fields.size() != expected) {
-                throw std::runtime_error(line_error(line_number, "expected " +
-                                                                  std::to_string(expected) +
-                                                                  " fields, got " +
-                                                                  std::to_string(fields.size())));
+                throw std::runtime_error(
+                    line_error(line_number, "expected " + std::to_string(expected) +
+                                                " fields, got " + std::to_string(fields.size())));
             }
         }
 
@@ -147,10 +155,12 @@ Dataset load_dataset_csv(const std::string& path, std::size_t feature_count, Lab
     return data;
 }
 
-StratifiedSplit stratified_split(const std::vector<std::uint8_t>& labels, double validation_fraction,
-                                 std::uint64_t seed, std::size_t class_count) {
+StratifiedSplit stratified_split(const std::vector<std::uint8_t>& labels,
+                                 double validation_fraction, std::uint64_t seed,
+                                 std::size_t class_count) {
     if (labels.empty()) throw std::runtime_error("stratified_split: labels are empty");
-    if (class_count == 0) throw std::runtime_error("stratified_split: class_count must be positive");
+    if (class_count == 0)
+        throw std::runtime_error("stratified_split: class_count must be positive");
     if (!(validation_fraction > 0.0 && validation_fraction < 1.0)) {
         throw std::runtime_error("stratified_split: validation_fraction must be in (0,1)");
     }
@@ -188,6 +198,144 @@ StratifiedSplit stratified_split(const std::vector<std::uint8_t>& labels, double
             } else {
                 split.train_indices.push_back(indices[i]);
             }
+        }
+    }
+    shuffle_indices(split.train_indices, rng);
+    shuffle_indices(split.validation_indices, rng);
+    return split;
+}
+
+std::vector<std::string> load_group_ids(const std::string& path, std::size_t expected_rows) {
+    if (expected_rows == 0)
+        throw std::invalid_argument("load_group_ids: expected_rows must be positive");
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error("cannot open groups file: " + path);
+
+    std::vector<std::string> groups;
+    groups.reserve(expected_rows);
+    std::string line;
+    std::size_t line_number = 0;
+    while (std::getline(in, line)) {
+        ++line_number;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        std::string id = trim(line);
+        if (id.empty()) {
+            throw std::runtime_error(line_error(line_number, "empty group id"));
+        }
+        groups.push_back(std::move(id));
+    }
+    if (groups.size() != expected_rows) {
+        throw std::runtime_error("groups file " + path + ": expected " +
+                                 std::to_string(expected_rows) + " group ids, got " +
+                                 std::to_string(groups.size()));
+    }
+    return groups;
+}
+
+StratifiedSplit grouped_stratified_split(const std::vector<std::uint8_t>& labels,
+                                         const std::vector<std::string>& groups,
+                                         double validation_fraction, std::uint64_t seed,
+                                         std::size_t class_count) {
+    if (labels.empty()) throw std::runtime_error("grouped_stratified_split: labels are empty");
+    if (groups.size() != labels.size()) {
+        throw std::runtime_error("grouped_stratified_split: groups/labels size mismatch");
+    }
+    if (class_count == 0) {
+        throw std::runtime_error("grouped_stratified_split: class_count must be positive");
+    }
+    if (!(validation_fraction > 0.0 && validation_fraction < 1.0)) {
+        throw std::runtime_error("grouped_stratified_split: validation_fraction must be in (0,1)");
+    }
+
+    struct GroupInfo {
+        std::string id;
+        std::vector<std::size_t> indices;
+        std::vector<std::uint64_t> counts;
+    };
+    std::unordered_map<std::string, std::size_t> lookup;
+    std::vector<GroupInfo> group_infos;
+    std::vector<std::size_t> row_group(labels.size());
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        if (labels[i] >= class_count) {
+            throw std::runtime_error("grouped_stratified_split: invalid label at row " +
+                                     std::to_string(i));
+        }
+        if (groups[i].empty()) {
+            throw std::runtime_error("grouped_stratified_split: empty group id at row " +
+                                     std::to_string(i));
+        }
+        auto found = lookup.find(groups[i]);
+        if (found == lookup.end()) {
+            const std::size_t group_index = group_infos.size();
+            lookup.emplace(groups[i], group_index);
+            group_infos.push_back(
+                GroupInfo{groups[i], {}, std::vector<std::uint64_t>(class_count, 0)});
+            found = lookup.find(groups[i]);
+        }
+        const std::size_t group_index = found->second;
+        row_group[i] = group_index;
+        group_infos[group_index].indices.push_back(i);
+        group_infos[group_index].counts[labels[i]]++;
+    }
+
+    std::vector<double> class_total(class_count, 0.0);
+    for (const GroupInfo& group : group_infos) {
+        for (std::size_t c = 0; c < class_count; ++c) {
+            class_total[c] += static_cast<double>(group.counts[c]);
+        }
+    }
+    std::vector<double> target_validation(class_count, 0.0);
+    for (std::size_t c = 0; c < class_count; ++c) {
+        target_validation[c] = class_total[c] * validation_fraction;
+    }
+
+    const std::size_t group_count = group_infos.size();
+    std::vector<std::size_t> order(group_count);
+    std::iota(order.begin(), order.end(), 0);
+    FMatRng rng;
+    fmat_rng_seed(&rng, seed);
+    shuffle_indices(order, rng);
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        return group_infos[a].indices.size() > group_infos[b].indices.size();
+    });
+
+    std::vector<bool> in_validation(group_count, false);
+    std::vector<double> validation_counts(class_count, 0.0);
+    std::size_t validation_groups = 0;
+    for (std::size_t group_index : order) {
+        if (group_count == 1) break;
+        const GroupInfo& group = group_infos[group_index];
+        double cost = 0.0;
+        for (std::size_t c = 0; c < class_count; ++c) {
+            const double current = validation_counts[c] - target_validation[c];
+            const double add = static_cast<double>(group.counts[c]);
+            cost += (current + add) * (current + add) - current * current;
+        }
+        if (cost < 0.0) {
+            in_validation[group_index] = true;
+            ++validation_groups;
+            for (std::size_t c = 0; c < class_count; ++c) {
+                validation_counts[c] += static_cast<double>(group.counts[c]);
+            }
+        }
+    }
+    if (group_count >= 2 && validation_groups == 0) {
+        // order is descending by group size, so back() is the smallest group.
+        in_validation[order.back()] = true;
+        ++validation_groups;
+    } else if (group_count >= 2 && validation_groups == group_count) {
+        in_validation[order.back()] = false;
+        --validation_groups;
+    }
+
+    StratifiedSplit split;
+    split.train_indices.reserve(labels.size());
+    split.validation_indices.reserve(labels.size());
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        if (in_validation[row_group[i]]) {
+            split.validation_indices.push_back(i);
+        } else {
+            split.train_indices.push_back(i);
         }
     }
     shuffle_indices(split.train_indices, rng);

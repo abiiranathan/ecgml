@@ -8,6 +8,7 @@
 #include "solidc_cpp.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
@@ -20,12 +21,19 @@ struct Options {
     std::string model_path;
     std::string input_csv;
     std::size_t limit = 0;  // 0 = all rows
+    std::size_t bootstrap_iters = 1000;
+    std::uint64_t bootstrap_seed = 12345;
+    std::size_t calibration_bins = 10;
 };
 
 void print_usage(const char* argv0) {
-    std::cout << "Usage: " << argv0 << " --model MODEL --input CSV [--limit N]\n"
-              << "  CSV rows contain 187 signal values; an optional 188th label is accepted.\n"
-              << "  --limit N  print probabilities for at most N rows (default: all).\n";
+    std::cout
+        << "Usage: " << argv0 << " --model MODEL --input CSV [--limit N] [options]\n"
+        << "  CSV rows contain 187 signal values; an optional 188th label is accepted.\n"
+        << "  --limit N             print probabilities for at most N rows (default: all).\n"
+        << "  --bootstrap-iters N   bootstrap resamples for CIs, 0 disables (default: 1000).\n"
+        << "  --bootstrap-seed N    deterministic bootstrap seed (default: 12345).\n"
+        << "  --calibration-bins N  equal-width reliability bins (default: 10).\n";
 }
 
 std::size_t parse_size(const std::string& text, const char* flag) {
@@ -40,7 +48,8 @@ Options parse_options(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         auto value = [&](const char* flag) -> std::string {
-            if (i + 1 >= argc) throw std::invalid_argument(std::string("missing value for ") + flag);
+            if (i + 1 >= argc)
+                throw std::invalid_argument(std::string("missing value for ") + flag);
             return argv[++i];
         };
         if (arg == "--model") {
@@ -49,12 +58,22 @@ Options parse_options(int argc, char** argv) {
             opts.input_csv = value("--input");
         } else if (arg == "--limit") {
             opts.limit = parse_size(value("--limit"), "--limit");
+        } else if (arg == "--bootstrap-iters") {
+            opts.bootstrap_iters = parse_size(value("--bootstrap-iters"), "--bootstrap-iters");
+        } else if (arg == "--bootstrap-seed") {
+            opts.bootstrap_seed = static_cast<std::uint64_t>(
+                parse_size(value("--bootstrap-seed"), "--bootstrap-seed"));
+        } else if (arg == "--calibration-bins") {
+            opts.calibration_bins = parse_size(value("--calibration-bins"), "--calibration-bins");
         } else {
             throw std::invalid_argument("unknown option: " + arg);
         }
     }
     if (opts.model_path.empty()) throw std::invalid_argument("--model is required");
     if (opts.input_csv.empty()) throw std::invalid_argument("--input is required");
+    if (opts.calibration_bins == 0) {
+        throw std::invalid_argument("--calibration-bins must be positive");
+    }
     return opts;
 }
 
@@ -77,8 +96,10 @@ int main(int argc, char** argv) {
     try {
         const Options opts = parse_options(argc, argv);
         ecg::ModelArtifact model = ecg::load_model(opts.model_path);
-        if (model.mlp.output_dim() != ecg::kClassCount || model.mlp.input_dim() != ecg::kFeatureCount) {
-            throw std::runtime_error("model dimensions do not match ECG 187-feature 5-class format");
+        if (model.mlp.output_dim() != ecg::kClassCount ||
+            model.mlp.input_dim() != ecg::kFeatureCount) {
+            throw std::runtime_error(
+                "model dimensions do not match ECG 187-feature 5-class format");
         }
 
         const ecg::Dataset data =
@@ -96,8 +117,8 @@ int main(int argc, char** argv) {
         for (std::size_t r = 0; r < rows_to_print; ++r) {
             std::cout << "row " << r << ":";
             for (std::size_t c = 0; c < ecg::kClassCount; ++c) {
-                std::cout << " P(" << ecg::class_name(static_cast<std::uint8_t>(c)) << ")="
-                          << probs.at(r, c);
+                std::cout << " P(" << ecg::class_name(static_cast<std::uint8_t>(c))
+                          << ")=" << probs.at(r, c);
             }
             std::cout << " -> " << ecg::class_name(predicted[r]);
             if (data.has_labels) {
@@ -109,9 +130,20 @@ int main(int argc, char** argv) {
         }
 
         if (data.has_labels) {
-            const ecg::ClassificationMetrics metrics = ecg::evaluate_probabilities(probs, data.labels);
+            const ecg::ClassificationMetrics metrics =
+                ecg::evaluate_probabilities(probs, data.labels);
+            const ecg::ProbabilityMetrics probability_metrics =
+                ecg::evaluate_probability_metrics(probs, data.labels, opts.calibration_bins);
             std::cout << "\n";
             ecg::print_metrics(std::cout, metrics, "Inference evaluation");
+            ecg::print_probability_metrics(std::cout, probability_metrics,
+                                           "Inference probability/calibration report");
+            if (opts.bootstrap_iters > 0) {
+                const ecg::BootstrapMetrics bootstrap = ecg::bootstrap_metrics(
+                    data.labels, predicted, opts.bootstrap_iters, opts.bootstrap_seed);
+                ecg::print_bootstrap_report(std::cout, bootstrap,
+                                            "Inference bootstrap uncertainty");
+            }
         }
         return 0;
     } catch (const std::exception& e) {
